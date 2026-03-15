@@ -1,0 +1,44 @@
+
+> ai-studio-applet@0.1.0 build
+> next build
+
+   ▲ Next.js 15.5.12
+
+   Creating an optimized production build ...
+
+<--- Last few GCs --->
+
+[5448:000000D768500000]     2896 ms: Scavenge 213.7 (289.6) -> 171.5 (291.6) MB, pooled: 0 MB, 5.86 / 0.00 ms  (average mu = 0.965, current mu = 0.697) task; 
+[5448:000000D768500000]     2998 ms: Scavenge 217.0 (291.8) -> 179.4 (301.8) MB, pooled: 0 MB, 8.36 / 0.00 ms  (average mu = 0.965, current mu = 0.697) task; 
+[5448:000000D768500000]     3333 ms: Scavenge 225.3 (302.3) -> 187.0 (309.5) MB, pooled: 0 MB, 243.87 / 0.00 ms  (average mu = 0.965, current mu = 0.697) task; 
+
+FATAL ERROR: Zone Allocation failed - process out of memory
+----- Native stack trace -----
+
+
+<--- Last few GCs --->
+
+[5448:000000D768500000]     2896 ms: Scavenge 213.7 (289.6) -> 171.5 (291.6) MB, pooled: 0 MB, 5.86 / 0.00 ms  (average mu = 0.965, current mu = 0.697) task; 
+[5448:000000D768500000]     2998 ms: Scavenge 217.0 (291.8) -> 179.4 (301.8) MB, pooled: 0 MB, 8.36 / 0.00 ms  (average mu = 0.965, current mu = 0.697) task; 
+[5448:000000D768500000]     3333 ms: Scavenge 225.3 (302.3) -> 187.0 (309.5) MB, pooled: 0 MB, 243.87 / 0.00 ms  (average mu = 0.965, current mu = 0.697) task; 
+
+FATAL ERROR: Zone Allocation failed - process out of memory
+----- Native stack trace -----
+
+ 1: 00007FF66358C36F 
+ 2: 00007FF6641D4D77 
+ 3: 00007FF663B4FBD6 
+ 4: 00007FF66397C38C 
+ 5: 00007FF6639DC608 
+ 6: 00007FF6639B0D5B 
+ 7: 00007FF663A28EC6 
+ 8: 00007FF663A27BE0 
+ 9: 00007FF663A259DA 
+10: 00007FF6641489AF 
+11: 00007FF663A274BB 
+12: 00007FF6649B570F 
+13: 00007FF6634DCD8E 
+14: 00007FF66422A096 
+15: 00007FF6654892B3 
+16: 00007FF960305C07 
+17: 00007FF961219CC0 

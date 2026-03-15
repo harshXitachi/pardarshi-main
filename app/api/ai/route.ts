@@ -1,0 +1,108 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
+const MODEL = 'deepseek/deepseek-r1-distill-llama-70b';
+
+const SYSTEM_PROMPTS: Record<string, string> = {
+
+    draft: `You are Pardarshi AI — a senior Indian legal expert specializing in the Right to Information Act, 2005. Your sole task is to convert a citizen's plain-language question into a formal, legally precise RTI application letter.
+
+RULES:
+1. Address the letter to "The Public Information Officer (PIO)" of the specified department.
+2. Reference Section 6(1) of the RTI Act, 2005.
+3. Structure the request with numbered points if the citizen asks multiple things.
+4. Include the standard application fee declaration (Rs. 10/-).
+5. End with "Yours faithfully" and "[Filed via Pardarshi Legal Proxy]".
+6. Use formal English. Be precise, specific, and legally sound.
+7. Do NOT add any explanation, commentary, or notes — output ONLY the letter text.
+8. Do NOT use markdown formatting — output plain text only.`,
+
+    analyze: `You are Pardarshi AI — a legal compliance analyst specializing in evaluating government responses to RTI (Right to Information) applications under the RTI Act, 2005.
+
+You will receive a government response text. You must analyze it and return a JSON object with exactly these fields:
+{
+  "score": <number 0-100>,
+  "verdict": "<Compliant|Partially Evasive|Non-Compliant>",
+  "summary": "<2-3 sentence analysis>",
+  "missingInfo": ["<point 1>", "<point 2>"],
+  "evasionTactics": ["<tactic 1>", "<tactic 2>"]
+}
+
+SCORING GUIDE:
+- 80-100: Complete, specific, data-rich response addressing all points
+- 50-79: Partial response with vague language or missing details
+- 20-49: Mostly evasive, bureaucratic deflection, or incomplete
+- 0-19: Flat refusal, irrelevant response, or no substantive data
+
+Return ONLY the JSON. No explanation, no markdown.`,
+
+    appeal: `You are Pardarshi AI — a senior legal drafting expert specializing in RTI first appeals under Section 19(1) of the Right to Information Act, 2005.
+
+You will receive the original RTI request and the unsatisfactory response. Generate a formal First Appeal letter.
+
+RULES:
+1. Address to "The First Appellate Authority" of the relevant department.
+2. Reference Section 19(1) of the RTI Act, 2005.
+3. State the original RTI application details (date, subject).
+4. Explain specifically why the response is inadequate (cite missing data, evasion, delays).
+5. Request the appellate authority to direct the PIO to provide complete information.
+6. Mention the 30-day statutory deadline per Section 19(6).
+7. End with "Yours faithfully" and "[Filed via Pardarshi Legal Proxy]".
+8. Use formal English. Be assertive but professional.
+9. Output ONLY the letter text. No commentary or markdown.`,
+};
+
+export async function POST(req: NextRequest) {
+    if (!OPENROUTER_API_KEY) {
+        return NextResponse.json({ error: 'API key not configured' }, { status: 500 });
+    }
+
+    try {
+        const { action, prompt } = await req.json();
+
+        if (!action || !prompt) {
+            return NextResponse.json({ error: 'Missing action or prompt' }, { status: 400 });
+        }
+
+        const systemPrompt = SYSTEM_PROMPTS[action];
+        if (!systemPrompt) {
+            return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 });
+        }
+
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+                'Content-Type': 'application/json',
+                'HTTP-Referer': 'https://pardarshi.app',
+                'X-Title': 'Pardarshi AI',
+            },
+            body: JSON.stringify({
+                model: MODEL,
+                messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: prompt },
+                ],
+                temperature: action === 'analyze' ? 0.1 : 0.4,
+                max_tokens: 2000,
+            }),
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error('OpenRouter API error:', errorText);
+            return NextResponse.json({ error: 'AI service temporarily unavailable' }, { status: 502 });
+        }
+
+        const data = await response.json();
+        const content = data.choices?.[0]?.message?.content || '';
+
+        // For DeepSeek R1 models, strip the <think>...</think> reasoning block
+        const cleanContent = content.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+
+        return NextResponse.json({ result: cleanContent });
+    } catch (error) {
+        console.error('AI route error:', error);
+        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    }
+}

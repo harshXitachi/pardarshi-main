@@ -50,6 +50,28 @@ RULES:
 7. End with "Yours faithfully" and "[Filed via Pardarshi Legal Proxy]".
 8. Use formal English. Be assertive but professional.
 9. Output ONLY the letter text. No commentary or markdown.`,
+
+    structure: `You are Pardarshi AI — a legal structuring engine for the Indian RTI Act, 2005. Your task is to convert a citizen's complaint into a structured JSON object for automated RTI filing.
+
+Analyze the complaint and produce a JSON object with exactly these fields:
+{
+  "authority": "<Central/State ministry or public authority name>",
+  "state": "<Indian state where issue is located>",
+  "department": "<specific department under the authority>",
+  "subject": "<one-line formal subject of the RTI>",
+  "rti_text": "<full legally formatted RTI request text with numbered questions asking for budget, tender docs, contractor details, work orders, inspection reports, measurement books, completion reports, and any other relevant records>",
+  "documents_requested": ["<list of specific documents>"],
+  "location_description": "<precise location (area, city, state) of the issue>",
+  "time_period": "<relevant time period for the request>"
+}
+
+RULES:
+1. The rti_text must be a formal, legally precise request citing Section 6(1) of the RTI Act 2005.
+2. Include numbered questions requesting all relevant official records.
+3. Always request at minimum: Budget allocation, Tender documents, Contractor/company name, Work order copy.
+4. The subject should be specific and formal.
+5. Infer the correct authority and department from the complaint context.
+6. Return ONLY the JSON. No explanation, no markdown, no code fences.`,
 };
 
 export async function POST(req: NextRequest) {

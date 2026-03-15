@@ -1,4 +1,4 @@
-export type AIAction = 'draft' | 'analyze' | 'appeal';
+export type AIAction = 'draft' | 'analyze' | 'appeal' | 'structure';
 
 interface AIResponse {
     result: string;

@@ -20,8 +20,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const navLinks = [
     { name: 'Overview', href: '/dashboard' },
-    { name: 'File a Request', href: '/dashboard/file-rti' },
-    { name: 'Auto-File Bot', href: '/dashboard/auto-file' },
+    { name: 'File RTI', href: '/dashboard/file-rti' },
     { name: 'Archives', href: '/dashboard/my-requests' },
     { name: 'AI Engine', href: '/dashboard/ai-analysis' },
   ];

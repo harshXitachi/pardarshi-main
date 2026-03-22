@@ -1,4 +1,5 @@
 import { chromium, Browser, Page } from 'playwright';
+import { waitForOTP, setBotStatusRelay, resetRelay } from './otp-relay';
 
 export interface RTIFormData {
     authority: string;
@@ -9,6 +10,7 @@ export interface RTIFormData {
     documents_requested: string[];
     location_description: string;
     time_period: string;
+    userEmail?: string;
 }
 
 export interface BotResult {
@@ -78,9 +80,11 @@ export async function submitRTI(formData: RTIFormData): Promise<BotResult> {
     let browser: Browser | null = null;
 
     try {
+        resetRelay();
         // ═══════════════════════════════════════════════════════
         // LAUNCH BROWSER (visible so user can solve CAPTCHA)
         // ═══════════════════════════════════════════════════════
+        setBotStatusRelay('launching_browser');
         console.log('[BOT] ▶ Launching browser...');
         browser = await chromium.launch({
             headless: false,
@@ -223,12 +227,12 @@ export async function submitRTI(formData: RTIFormData): Promise<BotResult> {
         // ═══════════════════════════════════════════════════════
         console.log('[BOT] Step 5/7: Filling personal details...');
 
-        // Fill text fields by trying multiple selector strategies
+        const emailToUse = formData.userEmail || PROXY.email;
         const fieldMap: [string[], string][] = [
             [['input[name*="name" i]', 'input[id*="name" i]', 'input[placeholder*="Name" i]'], PROXY.name],
             [['input[name*="addr" i]', 'input[id*="addr" i]', 'textarea[name*="addr" i]', 'input[placeholder*="Address" i]'], PROXY.address],
             [['input[name*="pin" i]', 'input[id*="pin" i]', 'input[placeholder*="Pin" i]'], PROXY.pincode],
-            [['input[name*="email" i]', 'input[id*="email" i]', 'input[type="email"]', 'input[placeholder*="Email" i]'], PROXY.email],
+            [['input[name*="email" i]', 'input[id*="email" i]', 'input[type="email"]', 'input[placeholder*="Email" i]'], emailToUse],
             [['input[name*="mobile" i]', 'input[name*="phone" i]', 'input[id*="mobile" i]', 'input[id*="phone" i]', 'input[placeholder*="Mobile" i]', 'input[placeholder*="Phone" i]'], PROXY.phone],
         ];
 
@@ -335,18 +339,80 @@ export async function submitRTI(formData: RTIFormData): Promise<BotResult> {
             console.log('[BOT] ⚠ RTI text issue:', (e as Error).message);
         }
 
-        // ═══════════════════════════════════════════════════════
-        // STEP 7: PAUSE — CAPTCHA + PAYMENT (human intervention)
-        // ═══════════════════════════════════════════════════════
         console.log('[BOT] ═══════════════════════════════════════════════');
         console.log('[BOT] ✅ ALL FIELDS FILLED SUCCESSFULLY');
-        console.log('[BOT] ');
+        console.log('[BOT] ═══════════════════════════════════════════════');
+        setBotStatusRelay('fields_filled');
+
+        // ═══════════════════════════════════════════════════════
+        // OTP DETECTION — continuously check for OTP fields
+        // ═══════════════════════════════════════════════════════
+        console.log('[BOT] 🔍 Checking for OTP verification field...');
+        try {
+            const otpSelectors = [
+                'input[name*="otp" i]', 'input[id*="otp" i]',
+                'input[placeholder*="OTP" i]', 'input[placeholder*="verification" i]',
+                'input[placeholder*="code" i]', 'input[name*="verif" i]',
+            ];
+
+            let otpField = null;
+            for (const sel of otpSelectors) {
+                const el = page.locator(sel).first();
+                try {
+                    if (await el.isVisible({ timeout: 3000 })) {
+                        otpField = el;
+                        console.log(`[BOT] 📩 OTP field detected: ${sel}`);
+                        break;
+                    }
+                } catch { continue; }
+            }
+
+            if (otpField) {
+                // PAUSE: wait for user to provide OTP via frontend
+                console.log('[BOT] ⏸  Pausing automation — waiting for OTP from user...');
+                setBotStatusRelay('waiting_for_otp');
+                const userOtp = await waitForOTP();
+                console.log('[BOT] ✓ OTP received, filling field...');
+                setBotStatusRelay('filling_otp');
+
+                await otpField.click();
+                await otpField.fill('');
+                await otpField.type(userOtp, { delay: 50 });
+                await page.waitForTimeout(500);
+
+                // Click verify/submit button
+                const verifyBtnSelectors = [
+                    'button:has-text("Verify")', 'input[value*="Verify" i]',
+                    'button:has-text("Submit")', 'input[type="submit"]',
+                    'button:has-text("Continue")',
+                ];
+                for (const sel of verifyBtnSelectors) {
+                    try {
+                        const btn = page.locator(sel).first();
+                        if (await btn.isVisible({ timeout: 2000 })) {
+                            await btn.click();
+                            console.log('[BOT] ✓ Clicked verify/submit button');
+                            break;
+                        }
+                    } catch { continue; }
+                }
+
+                await page.waitForTimeout(3000);
+                console.log('[BOT] ✅ OTP verified, continuing automation...');
+                setBotStatusRelay('otp_verified');
+            } else {
+                console.log('[BOT] ℹ No OTP field detected, continuing...');
+            }
+        } catch (e) {
+            console.log('[BOT] ⚠ OTP detection issue:', (e as Error).message);
+        }
+
+        // ═══════════════════════════════════════════════════════
+        // CAPTCHA + PAYMENT — (human intervention)
+        // ═══════════════════════════════════════════════════════
         console.log('[BOT] 🔐 Please solve the CAPTCHA in the browser window');
         console.log('[BOT] 💰 Then complete the Rs. 10/- payment');
-        console.log('[BOT] ');
-        console.log('[BOT] The bot will automatically capture the registration');
-        console.log('[BOT] number once submission is complete.');
-        console.log('[BOT] ═══════════════════════════════════════════════');
+        setBotStatusRelay('waiting_captcha_payment');
 
         // Take a screenshot of the filled form
         const filledScreenshot = await page.screenshot();

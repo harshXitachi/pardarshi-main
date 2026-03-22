@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Bot, Loader2, CheckCircle2, AlertTriangle, ArrowRight, ArrowLeft, Clock, FileText, Download, ChevronDown, Pencil, MapPin } from 'lucide-react';
+import { Bot, Loader2, CheckCircle2, AlertTriangle, ArrowRight, ArrowLeft, Clock, FileText, Download, ChevronDown, Pencil, MapPin, Mail, KeyRound } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, getDocs, addDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
@@ -29,13 +29,39 @@ interface Filing {
   date: string;
 }
 
-const INDIAN_STATES = [
-  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi',
-  'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka',
-  'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram',
-  'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu',
-  'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
-];
+const STATES_CITIES: Record<string, string[]> = {
+  'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Tirupati'],
+  'Arunachal Pradesh': ['Itanagar', 'Naharlagun', 'Pasighat'],
+  'Assam': ['Guwahati', 'Silchar', 'Dibrugarh', 'Jorhat'],
+  'Bihar': ['Patna', 'Gaya', 'Bhagalpur', 'Muzaffarpur'],
+  'Chhattisgarh': ['Raipur', 'Bhilai', 'Bilaspur', 'Korba'],
+  'Delhi': ['New Delhi', 'North Delhi', 'South Delhi', 'East Delhi', 'West Delhi'],
+  'Goa': ['Panaji', 'Margao', 'Vasco da Gama'],
+  'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Gandhinagar'],
+  'Haryana': ['Gurugram', 'Faridabad', 'Panipat', 'Ambala', 'Rohtak'],
+  'Himachal Pradesh': ['Shimla', 'Dharamshala', 'Mandi', 'Solan'],
+  'Jharkhand': ['Ranchi', 'Jamshedpur', 'Dhanbad', 'Bokaro'],
+  'Karnataka': ['Bengaluru', 'Mysuru', 'Hubballi', 'Mangaluru', 'Belagavi'],
+  'Kerala': ['Thiruvananthapuram', 'Kochi', 'Kozhikode', 'Thrissur', 'Kollam'],
+  'Madhya Pradesh': ['Indore', 'Bhopal', 'Jabalpur', 'Gwalior', 'Ujjain'],
+  'Maharashtra': ['Mumbai', 'Pune', 'Nagpur', 'Thane', 'Nashik', 'Aurangabad'],
+  'Manipur': ['Imphal', 'Thoubal', 'Bishnupur'],
+  'Meghalaya': ['Shillong', 'Tura', 'Nongstoin'],
+  'Mizoram': ['Aizawl', 'Lunglei', 'Champhai'],
+  'Nagaland': ['Dimapur', 'Kohima', 'Mokokchung'],
+  'Odisha': ['Bhubaneswar', 'Cuttack', 'Rourkela', 'Brahmapur'],
+  'Punjab': ['Ludhiana', 'Amritsar', 'Jalandhar', 'Patiala', 'Mohali'],
+  'Rajasthan': ['Jaipur', 'Jodhpur', 'Udaipur', 'Kota', 'Ajmer', 'Bikaner'],
+  'Sikkim': ['Gangtok', 'Namchi', 'Geyzing'],
+  'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem'],
+  'Telangana': ['Hyderabad', 'Warangal', 'Nizamabad', 'Karimnagar'],
+  'Tripura': ['Agartala', 'Udaipur', 'Dharmanagar'],
+  'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Ghaziabad', 'Agra', 'Varanasi', 'Noida', 'Prayagraj'],
+  'Uttarakhand': ['Dehradun', 'Haridwar', 'Roorkee', 'Haldwani'],
+  'West Bengal': ['Kolkata', 'Howrah', 'Darjeeling', 'Siliguri', 'Asansol'],
+};
+
+const INDIAN_STATES = Object.keys(STATES_CITIES);
 
 const AUTHORITIES = [
   'Municipal Corporation',
@@ -65,6 +91,10 @@ export default function FileRTI() {
   const [locCity, setLocCity] = useState('');
   const [timePeriod, setTimePeriod] = useState('');
 
+  // Custom dropdown states
+  const [stateDropdownOpen, setStateDropdownOpen] = useState(false);
+  const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
+
   // Proxy identity — RTI always filed under Pardarshi, not the user's personal info
   const PROXY_NAME = 'Pardarshi Legal Proxy';
   const PROXY_ADDRESS = 'Pardarshi Foundation, India';
@@ -82,6 +112,13 @@ export default function FileRTI() {
   const [botStatus, setBotStatus] = useState('');
   const [regNumber, setRegNumber] = useState('');
   const [error, setError] = useState('');
+
+  // Gmail & OTP
+  const [userGmail, setUserGmail] = useState('');
+  const [otpNeeded, setOtpNeeded] = useState(false);
+  const [otpInput, setOtpInput] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const otpPollRef = useRef<NodeJS.Timeout | null>(null);
 
   // Filing history
   const [filings, setFilings] = useState<Filing[]>([]);
@@ -192,7 +229,23 @@ Date: ${todayDate}
     }
 
     // Use the edited text if user modified it
-    const finalStructured = { ...structured, rti_text: editingDraft ? editedRtiText : structured.rti_text };
+    const finalStructured = {
+      ...structured,
+      rti_text: editingDraft ? editedRtiText : structured.rti_text,
+      userEmail: userGmail.trim() || undefined,
+    };
+
+    // Start OTP polling
+    otpPollRef.current = setInterval(async () => {
+      try {
+        const res = await fetch('/api/bot/otp');
+        const data = await res.json();
+        if (data.waitingForOTP && !otpNeeded) {
+          setOtpNeeded(true);
+          setBotStatus('📩 OTP sent to your Gmail. Please enter it below.');
+        }
+      } catch { /* ignore poll errors */ }
+    }, 2000);
 
     try {
       const res = await fetch('/api/bot/submit', {
@@ -201,8 +254,10 @@ Date: ${todayDate}
         body: JSON.stringify({ formData: finalStructured }),
       });
 
-      // Clear the simulated progress timers
+      // Clear the simulated progress timers + OTP poll
       timers.forEach(t => clearTimeout(t));
+      if (otpPollRef.current) { clearInterval(otpPollRef.current); otpPollRef.current = null; }
+      setOtpNeeded(false);
 
       const result = await res.json();
 
@@ -244,6 +299,8 @@ Date: ${todayDate}
       }
     } catch (err) {
       timers.forEach(t => clearTimeout(t));
+      if (otpPollRef.current) { clearInterval(otpPollRef.current); otpPollRef.current = null; }
+      setOtpNeeded(false);
       console.error('Bot filing error:', err);
       setError('Failed to connect to the filing bot. Make sure the server is running locally.');
       setPhase('error');
@@ -479,18 +536,78 @@ Date: ${todayDate}
                   <MapPin className="w-3.5 h-3.5" /> Location
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
-                  <div>
+                  {/* State Custom Dropdown */}
+                  <div className="relative">
                     <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">State *</label>
-                    <select value={locState} onChange={e => setLocState(e.target.value)}
-                      className="w-full bg-[#EBE8E2] dark:bg-[#09090B] border-b border-[#0A0A0A]/20 dark:border-[#FAFAFA]/20 py-3 text-[18px] font-medium text-[#0A0A0A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0A0A0A] dark:focus:border-[#FAFAFA] transition-all duration-500 ease-out cursor-pointer">
-                      <option value="" className="bg-[#EBE8E2] dark:bg-[#09090B]">Select state...</option>
-                      {INDIAN_STATES.map(s => <option key={s} value={s} className="bg-[#EBE8E2] dark:bg-[#09090B]">{s}</option>)}
-                    </select>
+                    <div
+                      onClick={() => setStateDropdownOpen(!stateDropdownOpen)}
+                      className="w-full border-b border-[#0A0A0A]/20 dark:border-[#FAFAFA]/20 py-3 text-[18px] font-medium text-[#0A0A0A] dark:text-[#FAFAFA] cursor-pointer flex justify-between items-center transition-all duration-300 hover:border-[#0A0A0A]/50 dark:hover:border-[#FAFAFA]/50 group"
+                    >
+                      <span className={locState ? '' : 'text-[#0A0A0A]/20 dark:text-[#FAFAFA]/20'}>{locState || 'Select state...'}</span>
+                      <ChevronDown className={`w-4 h-4 text-[#0A0A0A]/20 dark:text-[#FAFAFA]/20 group-hover:text-[#0A0A0A] dark:group-hover:text-[#FAFAFA] transition-all duration-300 ${stateDropdownOpen ? 'rotate-180' : ''}`} />
+                    </div>
+
+                    {stateDropdownOpen && (
+                      <>
+                        <div className="fixed inset-0 z-30" onClick={() => setStateDropdownOpen(false)} />
+                        <div className="absolute top-[100%] left-0 w-full max-h-[280px] overflow-y-auto bg-[#EBE8E2] dark:bg-[#121212] border border-[#0A0A0A]/10 dark:border-[#FAFAFA]/10 shadow-[0_20px_40px_rgba(0,0,0,0.15)] dark:shadow-[0_20px_40px_rgba(0,0,0,0.5)] z-40 mt-1 flex flex-col no-scrollbar">
+                          {INDIAN_STATES.map(s => (
+                            <button
+                              key={s}
+                              onClick={() => { setLocState(s); setLocCity(''); setStateDropdownOpen(false); }}
+                              className="text-left px-5 py-3 text-[15px] hover:bg-[#0A0A0A]/5 dark:hover:bg-[#FAFAFA]/5 transition-colors border-b border-[#0A0A0A]/5 dark:border-[#FAFAFA]/5 last:border-0"
+                            >
+                              {s}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </div>
-                  <div>
-                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">City</label>
-                    <input type="text" value={locCity} onChange={e => setLocCity(e.target.value)}
-                      placeholder="E.g., Jaipur" className={inp} />
+
+                  {/* City Custom Dropdown */}
+                  <div className="relative">
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">City / Area</label>
+                    <div
+                      onClick={() => { if (locState) setCityDropdownOpen(!cityDropdownOpen) }}
+                      className={`w-full border-b border-[#0A0A0A]/20 dark:border-[#FAFAFA]/20 py-3 text-[18px] font-medium text-[#0A0A0A] dark:text-[#FAFAFA] flex justify-between items-center transition-all duration-300 hover:border-[#0A0A0A]/50 dark:hover:border-[#FAFAFA]/50 group ${!locState ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                    >
+                      {locCity ? (
+                        <span>{locCity}</span>
+                      ) : (
+                        <span className="text-[#0A0A0A]/20 dark:text-[#FAFAFA]/20">
+                          {locState ? 'Select city...' : 'Select state first'}
+                        </span>
+                      )}
+                      {locState && <ChevronDown className={`w-4 h-4 text-[#0A0A0A]/20 dark:text-[#FAFAFA]/20 group-hover:text-[#0A0A0A] dark:group-hover:text-[#FAFAFA] transition-all duration-300 ${cityDropdownOpen ? 'rotate-180' : ''}`} />}
+                    </div>
+
+                    {cityDropdownOpen && locState && (
+                      <>
+                        <div className="fixed inset-0 z-30" onClick={() => setCityDropdownOpen(false)} />
+                        <div className="absolute top-[100%] left-0 w-full max-h-[280px] overflow-y-auto bg-[#EBE8E2] dark:bg-[#121212] border border-[#0A0A0A]/10 dark:border-[#FAFAFA]/10 shadow-[0_20px_40px_rgba(0,0,0,0.15)] dark:shadow-[0_20px_40px_rgba(0,0,0,0.5)] z-40 mt-1 flex flex-col no-scrollbar">
+                          {STATES_CITIES[locState]?.map(c => (
+                            <button
+                              key={c}
+                              onClick={() => { setLocCity(c); setCityDropdownOpen(false); }}
+                              className="text-left px-5 py-3 text-[15px] hover:bg-[#0A0A0A]/5 dark:hover:bg-[#FAFAFA]/5 transition-colors border-b border-[#0A0A0A]/5 dark:border-[#FAFAFA]/5"
+                            >
+                              {c}
+                            </button>
+                          ))}
+                          <div className="px-5 py-3 bg-[#0A0A0A]/5 dark:bg-[#FAFAFA]/5">
+                            <input
+                              type="text"
+                              value={locCity}
+                              onChange={e => setLocCity(e.target.value)}
+                              placeholder="Or type custom city..."
+                              className="w-full bg-transparent text-[14px] focus:outline-none placeholder:text-[#0A0A0A]/30 dark:placeholder:text-[#FAFAFA]/30"
+                              onKeyDown={e => { if (e.key === 'Enter') setCityDropdownOpen(false); }}
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -507,14 +624,21 @@ Date: ${todayDate}
                 </div>
               </div>
 
-              {/* Proxy notice */}
-              <div className="bg-[#0D7C66]/5 border border-[#0D7C66]/20 rounded-2xl px-6 py-5 mb-12 flex items-start gap-4">
-                <span className="text-[#0D7C66] text-xl mt-0.5">🛡️</span>
-                <div>
-                  <p className="text-[13px] font-bold text-[#0D7C66] mb-1">Your identity is protected.</p>
-                  <p className="text-[13px] text-[#0D7C66] leading-relaxed">
-                    This RTI will be filed under <strong>Pardarshi Legal Proxy</strong> — your personal information will never appear in the application. As per <strong>Section 6(2) of the RTI Act, 2005</strong>, no reason is required for filing.
-                  </p>
+              {/* Identity Protection Notice */}
+              <div className="mt-16 pt-8 border-t border-[#0A0A0A]/10 dark:border-[#FAFAFA]/10">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 p-6 rounded-none bg-transparent border-l-2 border-[#0A0A0A] dark:border-[#FAFAFA]">
+                  <div>
+                    <h4 className="text-[14px] font-bold tracking-tight uppercase text-[#0A0A0A] dark:text-[#FAFAFA] mb-2 flex items-center gap-3">
+                      Identity Protection
+                      <span className="text-[9px] font-mono bg-[#0A0A0A] dark:bg-[#FAFAFA] text-[#EBE8E2] dark:text-[#09090B] px-2 py-0.5 tracking-widest rounded-full">ACTIVE</span>
+                    </h4>
+                    <p className="text-[15px] font-[var(--font-serif)] italic text-[#0A0A0A]/60 dark:text-[#FAFAFA]/60 leading-relaxed max-w-xl">
+                      This request will be filed automatically under <strong className="font-sans font-medium text-[#0A0A0A] dark:text-[#FAFAFA] not-italic">Pardarshi Legal Proxy</strong>. Your personal contact information remains completely shielded and will never appear in the government filing.
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-[10px] font-mono tracking-widest uppercase opacity-40 md:text-right">
+                    Sec 6(2) <br /> RTI Act 2005
+                  </div>
                 </div>
               </div>
 
@@ -642,13 +766,33 @@ Date: ${todayDate}
                   <Download className="w-4 h-4" /> Download PDF
                 </button>
 
-                {/* Launch Filing Bot */}
-                <button
-                  onClick={handleFile}
-                  className="flex items-center gap-3 px-10 py-5 bg-[#0D7C66] text-white text-[12px] font-bold uppercase tracking-widest rounded-full hover:bg-[#0A0A0A] dark:hover:bg-[#FAFAFA] dark:hover:text-[#09090B] transition-all duration-300 shadow-[0_0_60px_rgba(13,124,102,0.4)] hover:shadow-none"
-                >
-                  <Bot className="w-4 h-4" /> Launch Filing Bot <ArrowRight className="w-4 h-4" />
-                </button>
+                {/* Gmail Input */}
+                <div className="w-full mt-8 pt-8 border-t border-[#0A0A0A]/10 dark:border-[#FAFAFA]/10">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4">
+                    <div className="flex-1 w-full">
+                      <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block flex items-center gap-2">
+                        <Mail className="w-3.5 h-3.5" /> Your Gmail (for OTP verification)
+                      </label>
+                      <input
+                        type="email"
+                        value={userGmail}
+                        onChange={e => setUserGmail(e.target.value)}
+                        placeholder="your.email@gmail.com"
+                        className={inp}
+                      />
+                    </div>
+                    <button
+                      onClick={handleFile}
+                      disabled={!userGmail.trim() || !userGmail.includes('@')}
+                      className="flex items-center gap-3 px-10 py-5 bg-[#0D7C66] text-white text-[12px] font-bold uppercase tracking-widest rounded-full hover:bg-[#0A0A0A] dark:hover:bg-[#FAFAFA] dark:hover:text-[#09090B] transition-all duration-300 shadow-[0_0_60px_rgba(13,124,102,0.4)] hover:shadow-none disabled:opacity-30 disabled:cursor-not-allowed disabled:shadow-none shrink-0"
+                    >
+                      <Bot className="w-4 h-4" /> Launch Filing Bot <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-[12px] font-[var(--font-serif)] italic text-[#0A0A0A]/30 dark:text-[#FAFAFA]/30 mt-3">
+                    The RTI portal may send an OTP to verify your email. We&apos;ll pause the bot and ask you to enter it.
+                  </p>
+                </div>
               </div>
             </div>
           )}
@@ -657,20 +801,95 @@ Date: ${todayDate}
           {phase === 'filing' && (
             <div className="animate-in fade-in duration-500 min-h-[40vh] flex flex-col items-center justify-center text-center gap-8">
               <div className="relative">
-                <Bot className="w-16 h-16 text-[#0D7C66] animate-pulse" />
+                {otpNeeded
+                  ? <KeyRound className="w-16 h-16 text-amber-500 animate-pulse" />
+                  : <Bot className="w-16 h-16 text-[#0D7C66] animate-pulse" />
+                }
               </div>
               <div>
-                <p className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0D7C66] mb-4">Bot Active</p>
+                <p className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0D7C66] mb-4">
+                  {otpNeeded ? 'OTP Required' : 'Bot Active'}
+                </p>
                 <h2 className="text-[clamp(2rem,4vw,3rem)] font-[var(--font-serif)] italic text-[#0A0A0A] dark:text-[#FAFAFA] mb-4">
-                  Filing your RTI...
+                  {otpNeeded ? 'Enter your OTP.' : 'Filing your RTI...'}
                 </h2>
                 <p className="text-[14px] font-mono text-[#0D7C66] mb-4">
                   {botStatus}
                 </p>
-                <p className="text-[13px] font-[var(--font-serif)] italic text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 max-w-md">
-                  A Chromium browser window will open. The bot fills all fields automatically.
-                  You may need to <strong>solve the CAPTCHA manually</strong> and complete the Rs. 10/- payment.
-                </p>
+
+                {/* OTP Input Section */}
+                {otpNeeded && (
+                  <div className="mt-6 mb-6 inline-flex flex-col items-center gap-4">
+                    <p className="text-[13px] text-[#0A0A0A]/60 dark:text-[#FAFAFA]/60 mb-2">
+                      📩 OTP sent to <strong>{userGmail}</strong>. Check your inbox and enter it below.
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="text"
+                        value={otpInput}
+                        onChange={e => { setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 8)); setOtpError(''); }}
+                        placeholder="Enter OTP"
+                        className="w-[200px] text-center text-[24px] font-mono font-bold tracking-[0.3em] border-b-2 border-[#0A0A0A]/30 dark:border-[#FAFAFA]/30 bg-transparent py-3 focus:outline-none focus:border-[#0D7C66] transition-colors"
+                        autoFocus
+                        onKeyDown={async (e) => {
+                          if (e.key === 'Enter' && otpInput.length >= 4) {
+                            try {
+                              const res = await fetch('/api/bot/otp', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ otp: otpInput }),
+                              });
+                              const data = await res.json();
+                              if (data.success) {
+                                setOtpNeeded(false);
+                                setBotStatus('✅ OTP verified, continuing automation...');
+                              } else {
+                                setOtpError('❌ Could not submit OTP. Try again.');
+                              }
+                            } catch {
+                              setOtpError('❌ Network error. Try again.');
+                            }
+                          }
+                        }}
+                      />
+                      <button
+                        onClick={async () => {
+                          if (otpInput.length < 4) return;
+                          try {
+                            const res = await fetch('/api/bot/otp', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ otp: otpInput }),
+                            });
+                            const data = await res.json();
+                            if (data.success) {
+                              setOtpNeeded(false);
+                              setBotStatus('✅ OTP verified, continuing automation...');
+                            } else {
+                              setOtpError('❌ Could not submit OTP. Try again.');
+                            }
+                          } catch {
+                            setOtpError('❌ Network error. Try again.');
+                          }
+                        }}
+                        disabled={otpInput.length < 4}
+                        className="px-6 py-3 bg-[#0D7C66] text-white text-[12px] font-bold uppercase tracking-widest rounded-full hover:bg-[#0A0A0A] transition-all duration-300 disabled:opacity-30 disabled:cursor-not-allowed"
+                      >
+                        Verify
+                      </button>
+                    </div>
+                    {otpError && (
+                      <p className="text-[13px] text-rose-500 font-medium mt-2">{otpError}</p>
+                    )}
+                  </div>
+                )}
+
+                {!otpNeeded && (
+                  <p className="text-[13px] font-[var(--font-serif)] italic text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 max-w-md">
+                    A Chromium browser window will open. The bot fills all fields automatically.
+                    You may need to <strong>solve the CAPTCHA manually</strong> and complete the Rs. 10/- payment.
+                  </p>
+                )}
               </div>
             </div>
           )}

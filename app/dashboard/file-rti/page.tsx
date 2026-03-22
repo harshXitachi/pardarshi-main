@@ -172,18 +172,37 @@ Date: ${todayDate}
   const handleFile = async () => {
     if (!structured || !user) return;
     setPhase('filing');
-    setBotStatus('Launching browser automation...');
+    setBotStatus('Launching Chromium browser...');
+
+    // Simulate step-by-step progress while the bot runs
+    const steps = [
+      { delay: 2000, msg: 'Opening RTI Online portal...' },
+      { delay: 4000, msg: 'Clicking "Submit Request"...' },
+      { delay: 3000, msg: 'Accepting portal guidelines...' },
+      { delay: 3000, msg: 'Selecting ministry & department...' },
+      { delay: 4000, msg: 'Filling personal details (proxy identity)...' },
+      { delay: 5000, msg: 'Typing RTI application text...' },
+      { delay: 3000, msg: 'All fields filled — waiting for CAPTCHA...' },
+    ];
+    const timers: NodeJS.Timeout[] = [];
+    let totalDelay = 0;
+    for (const step of steps) {
+      totalDelay += step.delay;
+      timers.push(setTimeout(() => setBotStatus(step.msg), totalDelay));
+    }
 
     // Use the edited text if user modified it
     const finalStructured = { ...structured, rti_text: editingDraft ? editedRtiText : structured.rti_text };
 
     try {
-      setBotStatus('Connecting to RTI portal...');
       const res = await fetch('/api/bot/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ formData: finalStructured }),
       });
+
+      // Clear the simulated progress timers
+      timers.forEach(t => clearTimeout(t));
 
       const result = await res.json();
 
@@ -224,6 +243,7 @@ Date: ${todayDate}
         setPhase('error');
       }
     } catch (err) {
+      timers.forEach(t => clearTimeout(t));
       console.error('Bot filing error:', err);
       setError('Failed to connect to the filing bot. Make sure the server is running locally.');
       setPhase('error');

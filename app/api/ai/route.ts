@@ -162,8 +162,8 @@ export async function POST(req: NextRequest) {
         const cleanContent = content.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 
         return NextResponse.json({ result: cleanContent });
-    } catch (error) {
+    } catch (error: any) {
         console.error('AI route error:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Internal server error: ' + (error?.message || String(error)) }, { status: 500 });
     }
 }

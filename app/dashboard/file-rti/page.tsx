@@ -84,7 +84,7 @@ export default function FileRTI() {
   // Phase 1: complaint
   const [complaint, setComplaint] = useState('');
 
-  // Phase 2: smart questions
+  // Phase 2: smart questions + personal details
   const [authority, setAuthority] = useState('');
   const [customAuthority, setCustomAuthority] = useState('');
   const [locState, setLocState] = useState('');
@@ -94,12 +94,19 @@ export default function FileRTI() {
   // Custom dropdown states
   const [stateDropdownOpen, setStateDropdownOpen] = useState(false);
   const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
+  const [genderDropdownOpen, setGenderDropdownOpen] = useState(false);
 
-  // Proxy identity — RTI always filed under Pardarshi, not the user's personal info
-  const PROXY_NAME = 'Pardarshi Legal Proxy';
-  const PROXY_ADDRESS = 'Pardarshi Foundation, India';
-  const PROXY_EMAIL = 'legal@pardarshi.app';
-  const PROXY_PHONE = '+91-00000-00000';
+  // Personal details for RTI portal
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [gender, setGender] = useState('');
+  const [address, setAddress] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [areaStatus, setAreaStatus] = useState('');
+  const [education, setEducation] = useState('');
+  const [isBPL, setIsBPL] = useState(false);
 
   // Phase 4: review
   const [structured, setStructured] = useState<StructuredRTI | null>(null);
@@ -113,8 +120,7 @@ export default function FileRTI() {
   const [regNumber, setRegNumber] = useState('');
   const [error, setError] = useState('');
 
-  // Gmail & OTP
-  const [userGmail, setUserGmail] = useState('');
+  // OTP handling
   const [otpNeeded, setOtpNeeded] = useState(false);
   const [otpInput, setOtpInput] = useState('');
   const [otpError, setOtpError] = useState('');
@@ -186,10 +192,9 @@ Authority Hint: ${finalAuthority || 'Auto-detect from complaint'}
 State: ${locState || 'Auto-detect'}
 City: ${locCity || 'Auto-detect'}
 Time Period: ${timePeriod || 'Recent'}
-Applicant Name: ${PROXY_NAME}
-Applicant Address: ${PROXY_ADDRESS}
-Applicant Email: ${PROXY_EMAIL}
-Applicant Phone: ${PROXY_PHONE}
+Applicant Name: ${fullName || 'Applicant'}
+Applicant Address: ${address || 'India'}
+Applicant Email: ${email}
 Date: ${todayDate}
 `.trim();
 
@@ -232,7 +237,21 @@ Date: ${todayDate}
     const finalStructured = {
       ...structured,
       rti_text: editingDraft ? editedRtiText : structured.rti_text,
-      userEmail: userGmail.trim() || undefined,
+      // Attach all personal details for the bot
+      email: email,
+      confirmEmail: confirmEmail || email,
+      mobile: mobile,
+      name: fullName,
+      gender: gender,
+      address: address,
+      pincode: pincode,
+      country: 'India',
+      state: locState,
+      areaStatus: areaStatus,
+      education: education,
+      phone: mobile,
+      citizenship: 'Indian',
+      isBPL: isBPL,
     };
 
     // Start OTP polling
@@ -283,7 +302,9 @@ Date: ${todayDate}
           rtiText: finalStructured.rti_text,
           documentsRequested: finalStructured.documents_requested,
           timePeriod: finalStructured.time_period,
-          applicantName: PROXY_NAME,
+          applicantName: fullName,
+          applicantEmail: email,
+          applicantMobile: mobile,
           registrationNumber: result.registrationNumber || 'PENDING',
           expectedDeadline: deadline.toISOString(),
           status: 'Filed',
@@ -401,9 +422,10 @@ Date: ${todayDate}
                 <div class="body-text">${rtiText.replace(/\n/g, '<br/>')}</div>
                 <div class="meta">
                     <table>
-                        <tr><td>Applicant:</td><td>${PROXY_NAME}</td></tr>
-                        <tr><td>Address:</td><td>${PROXY_ADDRESS}</td></tr>
-                        <tr><td>Email:</td><td>${PROXY_EMAIL}</td></tr>
+                        <tr><td>Applicant:</td><td>${fullName}</td></tr>
+                        <tr><td>Address:</td><td>${address}, ${locState}</td></tr>
+                        <tr><td>Email:</td><td>${email}</td></tr>
+                        <tr><td>Mobile:</td><td>${mobile}</td></tr>
                     </table>
                 </div>
                 <div class="footer">
@@ -439,7 +461,7 @@ Date: ${todayDate}
     }`;
   const nextBtn = "flex items-center gap-3 px-10 py-5 bg-[#0A0A0A] dark:bg-[#FAFAFA] text-[#EBE8E2] dark:text-[#09090B] text-[12px] font-bold uppercase tracking-widest rounded-full hover:scale-[1.02] active:scale-100 transition-all duration-300 disabled:opacity-30 disabled:cursor-not-allowed disabled:scale-100";
 
-  const detailsComplete = !!locState;
+  const detailsComplete = !!locState && !!email && !!fullName && !!mobile && email === confirmEmail;
 
   return (
     <div className="px-6 lg:px-12 max-w-[1400px] mx-auto py-24">
@@ -624,20 +646,109 @@ Date: ${todayDate}
                 </div>
               </div>
 
-              {/* Identity Protection Notice */}
-              <div className="mt-16 pt-8 border-t border-[#0A0A0A]/10 dark:border-[#FAFAFA]/10">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 p-6 rounded-none bg-transparent border-l-2 border-[#0A0A0A] dark:border-[#FAFAFA]">
+              {/* ── Personal Details ────────────────── */}
+              <div className="mb-12">
+                <p className={`${pill_style} mb-6 flex items-center gap-2`}>
+                  <Mail className="w-3.5 h-3.5" /> Personal Details
+                </p>
+                <p className="text-[12px] font-[var(--font-serif)] italic text-[#0A0A0A]/30 dark:text-[#FAFAFA]/30 mb-6">
+                  Required by the RTI portal. Your data is only used to fill the government form.
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
+                  {/* Name */}
                   <div>
-                    <h4 className="text-[14px] font-bold tracking-tight uppercase text-[#0A0A0A] dark:text-[#FAFAFA] mb-2 flex items-center gap-3">
-                      Identity Protection
-                      <span className="text-[9px] font-mono bg-[#0A0A0A] dark:bg-[#FAFAFA] text-[#EBE8E2] dark:text-[#09090B] px-2 py-0.5 tracking-widest rounded-full">ACTIVE</span>
-                    </h4>
-                    <p className="text-[15px] font-[var(--font-serif)] italic text-[#0A0A0A]/60 dark:text-[#FAFAFA]/60 leading-relaxed max-w-xl">
-                      This request will be filed automatically under <strong className="font-sans font-medium text-[#0A0A0A] dark:text-[#FAFAFA] not-italic">Pardarshi Legal Proxy</strong>. Your personal contact information remains completely shielded and will never appear in the government filing.
-                    </p>
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Full Name *</label>
+                    <input type="text" value={fullName} onChange={e => setFullName(e.target.value)}
+                      placeholder="Your full name" className={inp} />
                   </div>
-                  <div className="shrink-0 text-[10px] font-mono tracking-widest uppercase opacity-40 md:text-right">
-                    Sec 6(2) <br /> RTI Act 2005
+
+                  {/* Gender */}
+                  <div className="relative">
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Gender *</label>
+                    <div
+                      onClick={() => setGenderDropdownOpen(!genderDropdownOpen)}
+                      className="w-full border-b border-[#0A0A0A]/20 dark:border-[#FAFAFA]/20 py-3 text-[18px] font-medium text-[#0A0A0A] dark:text-[#FAFAFA] cursor-pointer flex justify-between items-center transition-all duration-300 hover:border-[#0A0A0A]/50 dark:hover:border-[#FAFAFA]/50 group"
+                    >
+                      <span className={gender ? '' : 'text-[#0A0A0A]/20 dark:text-[#FAFAFA]/20'}>{gender || 'Select...'}</span>
+                      <ChevronDown className={`w-4 h-4 text-[#0A0A0A]/20 dark:text-[#FAFAFA]/20 group-hover:text-[#0A0A0A] dark:group-hover:text-[#FAFAFA] transition-all duration-300 ${genderDropdownOpen ? 'rotate-180' : ''}`} />
+                    </div>
+                    {genderDropdownOpen && (
+                      <>
+                        <div className="fixed inset-0 z-30" onClick={() => setGenderDropdownOpen(false)} />
+                        <div className="absolute top-[100%] left-0 w-full bg-[#EBE8E2] dark:bg-[#121212] border border-[#0A0A0A]/10 dark:border-[#FAFAFA]/10 shadow-[0_20px_40px_rgba(0,0,0,0.15)] dark:shadow-[0_20px_40px_rgba(0,0,0,0.5)] z-40 mt-1 flex flex-col">
+                          {['Male', 'Female', 'Third Gender'].map(g => (
+                            <button key={g} onClick={() => { setGender(g); setGenderDropdownOpen(false); }}
+                              className="text-left px-5 py-3 text-[15px] hover:bg-[#0A0A0A]/5 dark:hover:bg-[#FAFAFA]/5 transition-colors border-b border-[#0A0A0A]/5 dark:border-[#FAFAFA]/5 last:border-0">{g}</button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Email */}
+                  <div>
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Email *</label>
+                    <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                      placeholder="your@gmail.com" className={inp} />
+                  </div>
+
+                  {/* Confirm Email */}
+                  <div>
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Confirm Email *</label>
+                    <input type="email" value={confirmEmail} onChange={e => setConfirmEmail(e.target.value)}
+                      placeholder="Re-enter email" className={`${inp} ${confirmEmail && confirmEmail !== email ? 'border-rose-500' : ''}`} />
+                    {confirmEmail && confirmEmail !== email && (
+                      <p className="text-[11px] text-rose-500 mt-1">Emails don&apos;t match</p>
+                    )}
+                  </div>
+
+                  {/* Mobile */}
+                  <div>
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Mobile Number *</label>
+                    <input type="tel" value={mobile} onChange={e => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      placeholder="10-digit mobile" className={inp} />
+                  </div>
+
+                  {/* Address */}
+                  <div className="md:col-span-2">
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Address *</label>
+                    <input type="text" value={address} onChange={e => setAddress(e.target.value)}
+                      placeholder="Full address" className={inp} />
+                  </div>
+
+                  {/* Pincode */}
+                  <div>
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Pincode</label>
+                    <input type="text" value={pincode} onChange={e => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="6-digit pincode" className={inp} />
+                  </div>
+
+                  {/* Area Status */}
+                  <div>
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Area Status</label>
+                    <div className="flex gap-3 mt-2">
+                      {['Rural', 'Urban'].map(s => (
+                        <button key={s} onClick={() => setAreaStatus(s)} className={pillBtn(areaStatus === s)}>{s}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Education (optional) */}
+                  <div>
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Education (optional)</label>
+                    <input type="text" value={education} onChange={e => setEducation(e.target.value)}
+                      placeholder="E.g., Graduate" className={inp} />
+                  </div>
+
+                  {/* BPL */}
+                  <div>
+                    <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block">Below Poverty Line?</label>
+                    <div className="flex gap-3 mt-2">
+                      {[{ label: 'No', val: false }, { label: 'Yes', val: true }].map(opt => (
+                        <button key={opt.label} onClick={() => setIsBPL(opt.val)} className={pillBtn(isBPL === opt.val)}>{opt.label}</button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -766,31 +877,16 @@ Date: ${todayDate}
                   <Download className="w-4 h-4" /> Download PDF
                 </button>
 
-                {/* Gmail Input */}
+                {/* Launch Filing Bot */}
                 <div className="w-full mt-8 pt-8 border-t border-[#0A0A0A]/10 dark:border-[#FAFAFA]/10">
-                  <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4">
-                    <div className="flex-1 w-full">
-                      <label className="text-[11px] font-medium tracking-[0.25em] uppercase text-[#0A0A0A]/40 dark:text-[#FAFAFA]/40 mb-2 block flex items-center gap-2">
-                        <Mail className="w-3.5 h-3.5" /> Your Gmail (for OTP verification)
-                      </label>
-                      <input
-                        type="email"
-                        value={userGmail}
-                        onChange={e => setUserGmail(e.target.value)}
-                        placeholder="your.email@gmail.com"
-                        className={inp}
-                      />
-                    </div>
-                    <button
-                      onClick={handleFile}
-                      disabled={!userGmail.trim() || !userGmail.includes('@')}
-                      className="flex items-center gap-3 px-10 py-5 bg-[#0D7C66] text-white text-[12px] font-bold uppercase tracking-widest rounded-full hover:bg-[#0A0A0A] dark:hover:bg-[#FAFAFA] dark:hover:text-[#09090B] transition-all duration-300 shadow-[0_0_60px_rgba(13,124,102,0.4)] hover:shadow-none disabled:opacity-30 disabled:cursor-not-allowed disabled:shadow-none shrink-0"
-                    >
-                      <Bot className="w-4 h-4" /> Launch Filing Bot <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <button
+                    onClick={handleFile}
+                    className="flex items-center gap-3 px-10 py-5 bg-[#0D7C66] text-white text-[12px] font-bold uppercase tracking-widest rounded-full hover:bg-[#0A0A0A] dark:hover:bg-[#FAFAFA] dark:hover:text-[#09090B] transition-all duration-300 shadow-[0_0_60px_rgba(13,124,102,0.4)] hover:shadow-none"
+                  >
+                    <Bot className="w-4 h-4" /> Launch Filing Bot <ArrowRight className="w-4 h-4" />
+                  </button>
                   <p className="text-[12px] font-[var(--font-serif)] italic text-[#0A0A0A]/30 dark:text-[#FAFAFA]/30 mt-3">
-                    The RTI portal may send an OTP to verify your email. We&apos;ll pause the bot and ask you to enter it.
+                    The bot will fill the RTI portal form using your details. It will pause for CAPTCHA, OTP, and payment.
                   </p>
                 </div>
               </div>
@@ -821,7 +917,7 @@ Date: ${todayDate}
                 {otpNeeded && (
                   <div className="mt-6 mb-6 inline-flex flex-col items-center gap-4">
                     <p className="text-[13px] text-[#0A0A0A]/60 dark:text-[#FAFAFA]/60 mb-2">
-                      📩 OTP sent to <strong>{userGmail}</strong>. Check your inbox and enter it below.
+                      📩 OTP sent to <strong>{email}</strong>. Check your inbox and enter it below.
                     </p>
                     <div className="flex items-center gap-3">
                       <input

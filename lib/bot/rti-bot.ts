@@ -2,15 +2,31 @@ import { chromium, Browser, Page } from 'playwright';
 import { waitForOTP, setBotStatusRelay, resetRelay } from './otp-relay';
 
 export interface RTIFormData {
+    // Authority
     authority: string;
-    state: string;
     department: string;
+    // Personal details
+    email: string;
+    confirmEmail: string;
+    mobile: string;
+    name: string;
+    gender: string;
+    address: string;
+    pincode: string;
+    country: string;
+    state: string;
+    areaStatus: string; // Rural / Urban
+    education: string;
+    phone: string;
+    // Request details
+    citizenship: string;
+    isBPL: boolean;
+    // RTI content
     subject: string;
     rti_text: string;
     documents_requested: string[];
     location_description: string;
     time_period: string;
-    userEmail?: string;
 }
 
 export interface BotResult {
@@ -21,8 +37,8 @@ export interface BotResult {
     screenshot?: string;
 }
 
-// Proxy applicant identity — protects user identity
-const PROXY = {
+// Fallback values — only used if the user doesn't provide data
+const FALLBACK = {
     name: 'Pardarshi Transparency Desk',
     gender: 'Male',
     address: 'RTI Desk, Digital Transparency Network, New Delhi',
@@ -30,6 +46,9 @@ const PROXY = {
     state: 'Delhi',
     email: 'rti@pardarshi.org',
     phone: '9999999999',
+    country: 'India',
+    citizenship: 'Indian',
+    areaStatus: 'Urban',
 };
 
 const PORTAL_HOME = 'https://rtionline.gov.in/index.php';
@@ -227,13 +246,22 @@ export async function submitRTI(formData: RTIFormData): Promise<BotResult> {
         // ═══════════════════════════════════════════════════════
         console.log('[BOT] Step 5/7: Filling personal details...');
 
-        const emailToUse = formData.userEmail || PROXY.email;
+        // Fill text fields — each entry: [selectors, value from user data]
         const fieldMap: [string[], string][] = [
-            [['input[name*="name" i]', 'input[id*="name" i]', 'input[placeholder*="Name" i]'], PROXY.name],
-            [['input[name*="addr" i]', 'input[id*="addr" i]', 'textarea[name*="addr" i]', 'input[placeholder*="Address" i]'], PROXY.address],
-            [['input[name*="pin" i]', 'input[id*="pin" i]', 'input[placeholder*="Pin" i]'], PROXY.pincode],
-            [['input[name*="email" i]', 'input[id*="email" i]', 'input[type="email"]', 'input[placeholder*="Email" i]'], emailToUse],
-            [['input[name*="mobile" i]', 'input[name*="phone" i]', 'input[id*="mobile" i]', 'input[id*="phone" i]', 'input[placeholder*="Mobile" i]', 'input[placeholder*="Phone" i]'], PROXY.phone],
+            // Email (fill BOTH email and confirm email)
+            [['input[name*="email" i]', 'input[id*="email" i]', 'input[type="email"]', 'input[placeholder*="Email" i]'], formData.email || FALLBACK.email],
+            // Confirm email — portal often has a second email field
+            [['input[name*="confirm" i]', 'input[id*="confirm" i]', 'input[name*="remail" i]', 'input[placeholder*="Confirm" i]'], formData.confirmEmail || formData.email || FALLBACK.email],
+            // Mobile
+            [['input[name*="mobile" i]', 'input[id*="mobile" i]', 'input[placeholder*="Mobile" i]'], formData.mobile || FALLBACK.phone],
+            // Name
+            [['input[name*="name" i]', 'input[id*="name" i]', 'input[placeholder*="Name" i]'], formData.name || FALLBACK.name],
+            // Address
+            [['input[name*="addr" i]', 'input[id*="addr" i]', 'textarea[name*="addr" i]', 'input[placeholder*="Address" i]'], formData.address || FALLBACK.address],
+            // Pincode
+            [['input[name*="pin" i]', 'input[id*="pin" i]', 'input[placeholder*="Pin" i]'], formData.pincode || FALLBACK.pincode],
+            // Phone (optional, may be same as mobile)
+            [['input[name*="phone" i]', 'input[id*="phone" i]', 'input[placeholder*="Phone" i]'], formData.phone || formData.mobile || FALLBACK.phone],
         ];
 
         for (const [selectors, value] of fieldMap) {
@@ -257,27 +285,28 @@ export async function submitRTI(formData: RTIFormData): Promise<BotResult> {
             }
         }
 
-        // Gender — try radio buttons
+        // Gender — radio buttons (Male / Female / Third Gender)
         try {
-            const genderRadio = page.locator('input[type="radio"][value*="ale" i]').first(); // Male/Female
+            const genderValue = formData.gender || FALLBACK.gender;
+            const genderRadio = page.locator(`input[type="radio"][value*="${genderValue}" i]`).first();
             if (await genderRadio.isVisible({ timeout: 2000 })) {
                 await genderRadio.check();
-                console.log('[BOT] ✓ Selected gender');
+                console.log(`[BOT] ✓ Selected gender: ${genderValue}`);
             }
         } catch { console.log('[BOT] ⚠ Gender radio not found'); }
 
-        // Citizenship dropdown  
+        // Country dropdown
         try {
-            const citizenSelectors = ['select[name*="citizen" i]', 'select[id*="citizen" i]', 'select[name*="country" i]'];
-            for (const sel of citizenSelectors) {
+            const countrySelectors = ['select[name*="country" i]', 'select[id*="country" i]'];
+            for (const sel of countrySelectors) {
                 const el = page.locator(sel).first();
                 if (await el.isVisible({ timeout: 1500 })) {
-                    await el.selectOption({ label: 'Indian' });
-                    console.log('[BOT] ✓ Selected citizenship');
+                    await safeSelect(page, sel, formData.country || FALLBACK.country);
+                    console.log('[BOT] ✓ Selected country');
                     break;
                 }
             }
-        } catch { console.log('[BOT] ⚠ Citizenship dropdown not found'); }
+        } catch { console.log('[BOT] ⚠ Country dropdown not found'); }
 
         // State dropdown
         try {
@@ -285,12 +314,67 @@ export async function submitRTI(formData: RTIFormData): Promise<BotResult> {
             for (const sel of stateSelectors) {
                 const el = page.locator(sel).first();
                 if (await el.isVisible({ timeout: 1500 })) {
-                    await safeSelect(page, sel, formData.state || PROXY.state);
+                    await safeSelect(page, sel, formData.state || FALLBACK.state);
                     console.log('[BOT] ✓ Selected state');
                     break;
                 }
             }
         } catch { console.log('[BOT] ⚠ State dropdown not found'); }
+
+        // Status (Rural / Urban) — radio or dropdown
+        try {
+            const statusValue = formData.areaStatus || FALLBACK.areaStatus;
+            // Try radio first
+            const statusRadio = page.locator(`input[type="radio"][value*="${statusValue}" i]`).first();
+            if (await statusRadio.isVisible({ timeout: 1500 })) {
+                await statusRadio.check();
+                console.log(`[BOT] ✓ Selected status: ${statusValue}`);
+            } else {
+                // Try dropdown fallback
+                const statusDropdown = page.locator('select[name*="status" i], select[id*="status" i]').first();
+                if (await statusDropdown.isVisible({ timeout: 1000 })) {
+                    await safeSelect(page, 'select[name*="status" i]', statusValue);
+                }
+            }
+        } catch { console.log('[BOT] ⚠ Status field not found'); }
+
+        // Education dropdown (optional)
+        if (formData.education) {
+            try {
+                const eduSelectors = ['select[name*="edu" i]', 'select[id*="edu" i]'];
+                for (const sel of eduSelectors) {
+                    const el = page.locator(sel).first();
+                    if (await el.isVisible({ timeout: 1500 })) {
+                        await safeSelect(page, sel, formData.education);
+                        console.log('[BOT] ✓ Selected education');
+                        break;
+                    }
+                }
+            } catch { console.log('[BOT] ⚠ Education dropdown not found'); }
+        }
+
+        // Citizenship dropdown  
+        try {
+            const citizenSelectors = ['select[name*="citizen" i]', 'select[id*="citizen" i]'];
+            for (const sel of citizenSelectors) {
+                const el = page.locator(sel).first();
+                if (await el.isVisible({ timeout: 1500 })) {
+                    await el.selectOption({ label: formData.citizenship || FALLBACK.citizenship });
+                    console.log('[BOT] ✓ Selected citizenship');
+                    break;
+                }
+            }
+        } catch { console.log('[BOT] ⚠ Citizenship dropdown not found'); }
+
+        // BPL (Below Poverty Line) — radio or checkbox
+        try {
+            const bplValue = formData.isBPL ? 'Yes' : 'No';
+            const bplRadio = page.locator(`input[type="radio"][name*="bpl" i][value*="${bplValue}" i], input[type="radio"][name*="poverty" i][value*="${bplValue}" i]`).first();
+            if (await bplRadio.isVisible({ timeout: 1500 })) {
+                await bplRadio.check();
+                console.log(`[BOT] ✓ Selected BPL: ${bplValue}`);
+            }
+        } catch { console.log('[BOT] ⚠ BPL field not found'); }
 
         // ═══════════════════════════════════════════════════════
         // STEP 6: FILL RTI REQUEST TEXT

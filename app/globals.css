@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@variant dark (&:is(.dark *));
+@source "../components";
+@source "../app";
+@import "./theme-toggle.css";
+
+@theme {
+  /* Awwwards Editorial Palette */
+  --color-brand-bg: #EBE8E2;
+  /* Warm Bone White */
+  --color-brand-bg-dark: #0A0A0A;
+  /* Pure Black void */
+
+  --color-brand-card: #FFFFFF;
+  --color-brand-card-dark: #111111;
+
+  --color-brand-border: rgba(10, 10, 10, 0.1);
+  --color-brand-border-dark: rgba(255, 255, 255, 0.1);
+
+  --color-brand-text-primary: #0A0A0A;
+  /* Deep Black */
+  --color-brand-text-secondary: #555555;
+  /* Sharp Gray */
+
+  --color-brand-text-primary-dark: #EBE8E2;
+  --color-brand-text-secondary-dark: #A0A0A0;
+
+  --color-brand-accent: #0D7C66;
+  /* Used extremely sparingly */
+
+  --font-inter: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-serif: var(--font-serif);
+  --font-hindi: var(--font-hindi);
+
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 1.75rem;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-brand-bg);
+    color: var(--color-brand-text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: #0A0A0A;
+    color: #EBE8E2;
+  }
+}
